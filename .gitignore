@@ -120,4 +120,4 @@ playwright-report/
 .vercel/
 
 # API precompilada por el build de Vercel
-api/_app.js
+api/[...path].js
