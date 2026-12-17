@@ -68,6 +68,7 @@ export default function QuoteDetail({ params }: { params: { id: string } }) {
 
   if (!Number.isFinite(id)) return <ErrorBlock message="Cotización no válida" />;
   if (q.isLoading) return <LoadingBlock />;
+  if (!q.error && !q.data) return <ErrorBlock message="Cotización no encontrada." />;
   if (q.error) return <ErrorBlock message={q.error.message} onRetry={() => q.refetch()} />;
   const d = q.data!;
   const qq = d.quote;
