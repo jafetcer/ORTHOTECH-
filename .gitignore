@@ -120,4 +120,3 @@ playwright-report/
 .vercel/
 
 # API precompilada por el build de Vercel
-api/trpc/

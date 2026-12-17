@@ -18,6 +18,7 @@ Catálogo, pedidos semanales, inventario y cotizaciones de implantes de osteosí
 
 ```bash
 pnpm install
+pnpm build:api # regenera api/trpc/[...path].js (se commitea: Vercel sólo detecta funciones que están en git)
 pnpm dev:api   # API en :3001
 pnpm dev       # SPA en :5173 (proxy /api -> :3001)
 pnpm check     # TypeScript
