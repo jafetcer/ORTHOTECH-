@@ -68,6 +68,23 @@ export const QUOTE_STATUS_TEXT: Record<string, string> = {
   cancelada: "CANCELADA",
 };
 
+/**
+ * Las fuentes estándar del PDF (Helvetica/WinAnsi) solo cubren Latin-1. El catálogo trae
+ * símbolos de diámetro Ф/Φ/φ (cirílico/griego) y paréntesis de ancho completo que rompen
+ * el espaciado y el ajuste de línea. Se normalizan al renderizar (sin tocar el catálogo).
+ */
+export function pdfSafe(input: string | null | undefined): string {
+  if (!input) return "";
+  return input
+    .replace(/[ФфΦφϕᴓ∅]/g, "Ø")
+    .replace(/[（]/g, "(")
+    .replace(/[）]/g, ")")
+    .replace(/[［【]/g, "[").replace(/[］】]/g, "]")
+    .replace(/[–—]/g, "-")
+    .replace(/[’‘]/g, "'").replace(/[“”]/g, '"')
+    .replace(/[^\u0000-\u00FF\u20AC]/g, "");
+}
+
 const n = (v: number | string | null | undefined) => {
   const x = typeof v === "string" ? Number(v) : (v ?? 0);
   return Number.isFinite(x) ? x : 0;
@@ -94,11 +111,51 @@ async function logoData(logoDataUrl: string | null) {
     const c = document.createElement("canvas");
     c.width = Math.min(600, img.naturalWidth);
     c.height = Math.round(c.width * (img.naturalHeight / img.naturalWidth));
-    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    return { dataUrl: c.toDataURL("image/png"), ratio: c.height / c.width };
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL("image/png");
+    // Versión gris (conserva transparencia) para la marca de agua.
+    const g = document.createElement("canvas");
+    g.width = c.width;
+    g.height = c.height;
+    const gx = g.getContext("2d")!;
+    gx.drawImage(img, 0, 0, g.width, g.height);
+    const px = gx.getImageData(0, 0, g.width, g.height);
+    const d = px.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const v = Math.min(255, Math.round(lum * 0.35 + 110)); // gris medio-oscuro uniforme
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+    }
+    gx.putImageData(px, 0, 0);
+    return { dataUrl, gray: g.toDataURL("image/png"), ratio: c.height / c.width };
   } catch {
     return null;
   }
+}
+
+type Logo = { dataUrl: string; gray?: string; ratio: number };
+
+/** Marca de agua grande y centrada del logo Orthotech en todas las páginas. */
+function drawWatermark(doc: jsPDF, logo: Logo | null | undefined) {
+  if (!logo?.gray) return;
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const w = pageW * 0.58;
+  const h = w * logo.ratio;
+  const x = (pageW - w) / 2;
+  const y = 120 + (pageH - 34 - 120 - h) / 2;
+  const pages = doc.getNumberOfPages();
+  const current = doc.getCurrentPageInfo().pageNumber;
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setGState(new (doc as any).GState({ opacity: 0.085 }));
+    doc.addImage(logo.gray, "PNG", x, y, w, h, "wm", "NONE");
+    doc.setGState(new (doc as any).GState({ opacity: 1 }));
+  }
+  doc.setPage(current);
 }
 
 function save(doc: jsPDF, fileName: string) {
@@ -125,7 +182,7 @@ function drawPageChrome(doc: jsPDF, b: QuoteBranding, title: string, subtitle: s
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.text((b.companyName || "ORTHOTECH MEDICAL SOLUTIONS").toUpperCase(), x, 27);
+  doc.text(pdfSafe(b.companyName || "ORTHOTECH MEDICAL SOLUTIONS").toUpperCase(), x, 27);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(205, 218, 238);
@@ -185,7 +242,7 @@ export async function buildQuotePdf(data: QuotePdfData) {
   doc.setTextColor(...BLUE);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(17);
-  doc.text(b.companyName || "OrthoTech Medical Solutions", x, 40);
+  doc.text(pdfSafe(b.companyName || "OrthoTech Medical Solutions"), x, 40);
   doc.setTextColor(...INK);
   doc.setFontSize(20);
   doc.text("COTIZACIÓN", pageW - margin, 38, { align: "right" });
@@ -202,11 +259,11 @@ export async function buildQuotePdf(data: QuotePdfData) {
     doc.setTextColor(...MUTED);
     doc.text(t.toUpperCase(), xx, yy);
   };
-  const value = (t: string, xx: number, yy: number, maxW?: number) => {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(...INK);
-    doc.text(t || "—", xx, yy, maxW ? { maxWidth: maxW } : undefined);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  const valueLines = (t: string, maxW: number) => {
+    const text = pdfSafe(t) || "—";
+    return doc.splitTextToSize(text, maxW) as string[];
   };
   const leftW = innerW * 0.52;
   const rows: Array<[string, string]> = [
@@ -219,9 +276,13 @@ export async function buildQuotePdf(data: QuotePdfData) {
   ];
   let ly = y;
   for (const [k, v] of rows) {
+    const lines = valueLines(v, leftW - 96);
     label(k, margin, ly);
-    value(v, margin + 92, ly, leftW - 96);
-    ly += 15;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...INK);
+    doc.text(lines, margin + 92, ly, { lineHeightFactor: 1.25 });
+    ly += Math.max(1, lines.length) * 11.5 + 3.5; // la siguiente fila baja según las líneas usadas
   }
   const rx = margin + innerW * 0.58;
   const rw = innerW - innerW * 0.58;
@@ -238,7 +299,7 @@ export async function buildQuotePdf(data: QuotePdfData) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9.5);
     doc.setTextColor(...INK);
-    doc.text(v || "—", rval, yy, { align: "right" });
+    doc.text(pdfSafe(v) || "—", rval, yy, { align: "right" });
   };
   field("FECHA", q.quoteDate, y);
   field("COTIZACIÓN #", String(q.quoteNumber), y + 18);
@@ -246,7 +307,7 @@ export async function buildQuotePdf(data: QuotePdfData) {
   field("VÁLIDO HASTA", q.validUntil, y + 54);
   field("ESTADO", QUOTE_STATUS_TEXT[q.status] ?? q.status.toUpperCase(), y + 72);
 
-  y = Math.max(ly, y + 72 + 16) + 10;
+  y = Math.max(ly, y + 72 + 14) + 8;
 
   /* --- Cliente (banda navy) --- */
   doc.setFillColor(...NAVY);
@@ -267,9 +328,14 @@ export async function buildQuotePdf(data: QuotePdfData) {
   let cx = margin;
   doc.setDrawColor(...LINE);
   doc.setLineWidth(0.5);
-  for (const col of cols) {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  const wrapped = cols.map(col => doc.splitTextToSize(pdfSafe(col.v) || "—", innerW * col.w - 8) as string[]);
+  const maxLines = Math.max(...wrapped.map(l => l.length), 1);
+  const rowH = 14 + maxLines * 10;
+  cols.forEach((col, i) => {
     const w = innerW * col.w;
-    doc.rect(cx, y, w, 30);
+    doc.rect(cx, y, w, rowH);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.8);
     doc.setTextColor(...MUTED);
@@ -277,19 +343,19 @@ export async function buildQuotePdf(data: QuotePdfData) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(...INK);
-    const lines = doc.splitTextToSize(col.v || "—", w - 8).slice(0, 2);
-    doc.text(lines, cx + 4, y + 20);
+    doc.text(wrapped[i], cx + 4, y + 20, { lineHeightFactor: 1.2 });
     cx += w;
-  }
-  y += 30 + 14;
+  });
+  y += rowH + 12;
 
   /* --- Tabla --- */
   const desc = (it: QuotePdfItem) => {
-    const base = it.size ? `${it.nameEs} ${it.size}` : it.nameEs;
-    return base;
+    const unit = it.unit && !/^(pcs|pieza|pz)$/i.test(it.unit) ? `  ·  ${it.unit}` : "";
+    const base = it.size ? `${it.nameEs} · ${it.size}${unit}` : `${it.nameEs}${unit}`;
+    return pdfSafe(base);
   };
   const body = data.items.map(it => [
-    it.code,
+    pdfSafe(it.code),
     desc(it),
     String(it.quantity),
     money(it.unitPrice, cur),
@@ -300,24 +366,26 @@ export async function buildQuotePdf(data: QuotePdfData) {
 
   autoTable(doc, {
     startY: y,
-    margin: { left: margin, right: margin, bottom: 70 },
+    margin: { left: margin, right: margin, top: 84, bottom: 70 },
     head: [["CODIGO", "DESCRIPCIÓN", "CANT.", "PRECIO", "SUB-TOTAL", "IMPUESTO", "TOTAL"]],
     body: body.length ? body : [["", "Sin renglones", "", "", "", "", ""]],
     theme: "grid",
-    styles: { font: "helvetica", fontSize: 8.5, textColor: INK, lineColor: LINE, lineWidth: 0.5, cellPadding: 5, valign: "middle" },
-    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 8, halign: "center" },
+    showHead: "everyPage",
+    styles: { font: "helvetica", fontSize: 8, textColor: INK, lineColor: LINE, lineWidth: 0.5, cellPadding: 5, valign: "middle", overflow: "linebreak" },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5, halign: "center" },
     alternateRowStyles: { fillColor: ROW_A },
+    // La descripción no lleva ancho fijo: toma el espacio restante y baja de renglón si hace falta.
     columnStyles: {
-      0: { cellWidth: 72, fontStyle: "bold" },
-      1: { cellWidth: "auto" },
-      2: { cellWidth: 36, halign: "center" },
-      3: { cellWidth: 64, halign: "right" },
-      4: { cellWidth: 70, halign: "right" },
-      5: { cellWidth: 64, halign: "right" },
-      6: { cellWidth: 70, halign: "right", fontStyle: "bold" },
+      0: { cellWidth: 60, fontStyle: "bold", fontSize: 7.5 },
+      1: { halign: "left" },
+      2: { cellWidth: 34, halign: "center" },
+      3: { cellWidth: 68, halign: "right", fontSize: 7.5 },
+      4: { cellWidth: 68, halign: "right", fontSize: 7.5 },
+      5: { cellWidth: 62, halign: "right", fontSize: 7.5 },
+      6: { cellWidth: 70, halign: "right", fontStyle: "bold", fontSize: 7.5 },
     },
     didDrawPage: p => {
-      if ((p.pageNumber ?? 1) > 1) drawPageChrome(doc, b, "COTIZACIÓN", `No. ${q.quoteNumber}  ·  ${c?.name ?? ""}`);
+      if ((p.pageNumber ?? 1) > 1) drawPageChrome(doc, b, "COTIZACIÓN", `No. ${q.quoteNumber}  ·  ${pdfSafe(c?.name ?? "")}`, logo);
     },
   });
   let ty = (doc as any).lastAutoTable.finalY as number;
@@ -326,7 +394,7 @@ export async function buildQuotePdf(data: QuotePdfData) {
     doc.setFont("helvetica", "italic");
     doc.setFontSize(8);
     doc.setTextColor(...MUTED);
-    doc.text(`Requi: ${q.requisition}`, margin + 4, ty + 12);
+    doc.text(`Requi: ${pdfSafe(q.requisition)}`, margin + 4, ty + 12);
   }
 
   /* --- Totales --- */
@@ -379,7 +447,7 @@ export async function buildQuotePdf(data: QuotePdfData) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   data.terms.forEach((t, i) => {
-    const lines = doc.splitTextToSize(`${i + 1}.  ${t}`, innerW - 12);
+    const lines = doc.splitTextToSize(`${i + 1}.  ${pdfSafe(t)}`, innerW - 12);
     doc.text(lines, margin + 6, y2);
     y2 += lines.length * 12 + 3;
   });
@@ -420,7 +488,10 @@ export async function buildQuotePdf(data: QuotePdfData) {
   doc.setFontSize(7.5);
   doc.text("¡Gracias por hacer negocios con nosotros!", pageW / 2, lastH - 8, { align: "center" });
 
+  // Marca de agua: logo grande al centro de cada hoja, por debajo del sello de estado.
+  drawWatermark(doc, logo);
   if (q.status === "cancelada" || q.status === "rechazada") {
+    doc.setPage(pages);
     doc.setTextColor(200, 40, 40);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(70);
@@ -473,8 +544,8 @@ export async function buildStatementPdf(data: StatementData, branding: QuoteBran
     margin: { left: margin, right: margin, bottom: 70 },
     head: [[{ content: "CLIENTE", colSpan: 1 }, { content: `${c.name}   ·   ID ${c.clientNumber}`, colSpan: 3 }]],
     body: [
-      ["Email", c.email || "—", "Teléfono", c.phone || "—"],
-      ["Dirección", c.address || "—", "Ciudad", c.city || "—"],
+      ["Email", pdfSafe(c.email) || "—", "Teléfono", pdfSafe(c.phone) || "—"],
+      ["Dirección", pdfSafe(c.address) || "—", "Ciudad", pdfSafe(c.city) || "—"],
       ["RFC", c.rfc || "—", "", ""],
     ],
     theme: "grid",
