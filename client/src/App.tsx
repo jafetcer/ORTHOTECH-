@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AppShell } from "@/components/AppShell";
+import { SetPasswordScreen } from "@/components/authScreens";
 import { LoadingBlock, LoginScreen } from "@/components/common";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -21,6 +22,7 @@ const QuoteEditor = lazy(() => import("./pages/QuoteEditor"));
 const QuoteDetail = lazy(() => import("./pages/QuoteDetail"));
 const Clients = lazy(() => import("./pages/Clients"));
 const ClientDetail = lazy(() => import("./pages/ClientDetail"));
+const UsersPage = lazy(() => import("./pages/Users"));
 
 function Router() {
   return (
@@ -33,6 +35,7 @@ function Router() {
         <Route path="/pedidos/:id" component={OrderDetail} />
         <Route path="/inventario" component={Inventory} />
         <Route path="/configuracion" component={SettingsPage} />
+        <Route path="/usuarios" component={UsersPage} />
         <Route path="/cotizaciones" component={Quotes} />
         <Route path="/cotizaciones/nueva" component={QuoteEditor} />
         <Route path="/cotizaciones/:id/editar" component={QuoteEditor} />
@@ -50,6 +53,8 @@ function Gate() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingBlock label="Verificando sesión…" />;
   if (!user) return <LoginScreen />;
+  // Primer acceso o contraseña restablecida: la persona debe crear la suya antes de entrar.
+  if (user.mustChangePassword) return <SetPasswordScreen />;
   return (
     <AppShell>
       <Router />

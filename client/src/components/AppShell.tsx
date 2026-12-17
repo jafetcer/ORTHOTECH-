@@ -1,9 +1,10 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { ChangePasswordDialog } from "@/components/authScreens";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import { Boxes, ClipboardList, FileText, LayoutDashboard, Library, LogOut, Menu, PackageSearch, Settings, Users } from "lucide-react";
+import { Boxes, ClipboardList, FileText, KeyRound, LayoutDashboard, Library, LogOut, Menu, PackageSearch, Settings, ShieldCheck, Users } from "lucide-react";
 import { ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -15,16 +16,19 @@ const NAV = [
   { href: "/inventario", label: "Inventario", icon: Boxes },
   { href: "/cotizaciones", label: "Cotizaciones", icon: FileText },
   { href: "/clientes", label: "Clientes", icon: Users },
-  { href: "/configuracion", label: "Configuración", icon: Settings },
+  { href: "/configuracion", label: "Configuración", icon: Settings, adminOnly: true },
+  { href: "/usuarios", label: "Usuarios y accesos", icon: ShieldCheck, adminOnly: true },
 ];
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const [location] = useLocation();
+  const { user } = useAuth();
+  const items = NAV.filter(i => !i.adminOnly || user?.role === "admin");
   const cart = trpc.cart.current.useQuery(undefined, { staleTime: 10_000 });
   const units = cart.data?.items.reduce((s, i) => s + i.quantity, 0) ?? 0;
   return (
     <nav className="flex flex-col gap-1">
-      {NAV.map(item => {
+      {items.map(item => {
         const active = item.href === "/" ? location === "/" : location.startsWith(item.href);
         const Icon = item.icon;
         return (
@@ -63,8 +67,39 @@ function Brand() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function UserFooter({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
+  const [pwOpen, setPwOpen] = useState(false);
+  return (
+    <div className="border-t border-sidebar-border pt-4">
+      <div className="px-3 text-[13px] font-semibold text-white">{user?.name || "Usuario"}</div>
+      <div className="truncate px-3 text-[11px] text-sidebar-foreground/50">{user?.email || ""}</div>
+      <div className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#6cc3d1]/80">
+        {user?.role === "admin" ? "Administrador" : "Operador"}
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setPwOpen(true)}
+        className="mt-2 w-full justify-start gap-2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-white"
+      >
+        <KeyRound className="h-4 w-4" /> Cambiar mi contraseña
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => logout()}
+        className="w-full justify-start gap-2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-white"
+      >
+        <LogOut className="h-4 w-4" /> Cerrar sesión
+      </Button>
+      <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
+    </div>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   return (
     <div className="min-h-screen bg-background lg:pl-[252px]">
@@ -75,18 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="eyebrow mb-3 px-3 !text-sidebar-foreground/40">Operación</div>
           <NavList />
         </div>
-        <div className="border-t border-sidebar-border pt-4">
-          <div className="px-3 text-[13px] font-semibold text-white">{user?.name || "Usuario"}</div>
-          <div className="truncate px-3 text-[11px] text-sidebar-foreground/50">{user?.email || ""}</div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => logout()}
-            className="mt-2 w-full justify-start gap-2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-white"
-          >
-            <LogOut className="h-4 w-4" /> Cerrar sesión
-          </Button>
-        </div>
+        <UserFooter />
       </aside>
 
       {/* Mobile top bar */}
@@ -104,14 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavList onNavigate={() => setOpen(false)} />
           </div>
           <div className="absolute bottom-6 left-4 right-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => logout()}
-              className="w-full justify-start gap-2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-white"
-            >
-              <LogOut className="h-4 w-4" /> Cerrar sesión
-            </Button>
+            <UserFooter />
           </div>
         </SheetContent>
       </Sheet>

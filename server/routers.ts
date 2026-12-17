@@ -7,6 +7,7 @@ import {
   createSessionToken,
   getUserByEmail,
   hashPassword,
+  isRole,
   loginRateCheck,
   loginRateFail,
   loginRateReset,
@@ -17,9 +18,10 @@ import {
 } from "./auth";
 import { setUserPassword } from "./db";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import * as svc from "./services";
 import * as qsvc from "./quotes";
+import * as usvc from "./users";
 
 const money = z.string().regex(/^\d+(\.\d{1,2})?$/, "Precio inválido");
 
@@ -75,7 +77,8 @@ export const appRouter = router({
         const ok = user?.passwordHash
           ? await verifyPassword(input.password, user.passwordHash)
           : await burnTime(input.password).then(() => false);
-        if (!user || !ok || user.role !== "admin") {
+        // Mensaje genérico en todos los casos (no revela si el correo existe o está bloqueado).
+        if (!user || !ok || !user.active || !isRole(user.role)) {
           loginRateFail(`${clientIp(ctx.req)}|${email}`);
           throw new TRPCError({ code: "UNAUTHORIZED", message: "Correo o contraseña incorrectos" });
         }
@@ -91,6 +94,7 @@ export const appRouter = router({
           loginMethod: user.loginMethod,
           teamRole: user.teamRole,
           lastSignedIn: new Date(),
+          mustChangePassword: user.mustChangePassword,
         };
         return out;
       }),
@@ -99,7 +103,7 @@ export const appRouter = router({
       .input(
         z.object({
           current: z.string().min(1).max(200),
-          next: z.string().min(8, "Mínimo 8 caracteres").max(200),
+          next: z.string().max(200),
         })
       )
       .mutation(async ({ input, ctx }) => {
@@ -107,7 +111,14 @@ export const appRouter = router({
         if (!user?.passwordHash || !(await verifyPassword(input.current, user.passwordHash))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "La contraseña actual no es correcta" });
         }
-        await setUserPassword(user.id, await hashPassword(input.next));
+        if (await verifyPassword(input.next, user.passwordHash)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "La nueva contraseña debe ser distinta a la actual" });
+        }
+        usvc.validatePassword(input.next);
+        await setUserPassword(user.id, await hashPassword(input.next), { mustChange: false });
+        // Renueva la sesión actual con la nueva versión (las demás sesiones quedan cerradas).
+        const fresh = await getUserByEmail(user.email ?? "");
+        if (fresh) setSessionCookie(ctx.res, await createSessionToken(fresh));
         return { success: true } as const;
       }),
 
@@ -117,9 +128,39 @@ export const appRouter = router({
     }),
   }),
 
+  users: router({
+    list: adminProcedure.query(() => usvc.listUsers()),
+    create: adminProcedure
+      .input(
+        z.object({
+          name: z.string().trim().min(2, "Escribe el nombre").max(160),
+          email: z.string().trim().email("Correo inválido").max(320),
+          role: usvc.userSchemas.role,
+          password: z.string().min(1).max(200),
+        })
+      )
+      .mutation(({ input, ctx }) => usvc.createUser(input, ctx.user)),
+    update: adminProcedure
+      .input(
+        z.object({
+          id: z.number().int(),
+          name: z.string().trim().min(2).max(160).optional(),
+          role: usvc.userSchemas.role.optional(),
+          active: z.boolean().optional(),
+        })
+      )
+      .mutation(({ input, ctx }) => usvc.updateUser(input, ctx.user)),
+    resetPassword: adminProcedure
+      .input(z.object({ id: z.number().int(), password: z.string().min(1).max(200) }))
+      .mutation(({ input, ctx }) => usvc.resetUserPassword(input, ctx.user)),
+    delete: adminProcedure
+      .input(z.object({ id: z.number().int() }))
+      .mutation(({ input, ctx }) => usvc.deleteUser(input, ctx.user)),
+  }),
+
   settings: router({
     get: protectedProcedure.query(() => svc.getSettings()),
-    update: protectedProcedure
+    update: adminProcedure
       .input(
         z.object({
           companyName: z.string().max(160).optional(),

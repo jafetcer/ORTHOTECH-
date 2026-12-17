@@ -14489,7 +14489,7 @@ var require_mime_db = __commonJS({
 var require_mime_types = __commonJS({
   "node_modules/.pnpm/mime-types@2.1.35/node_modules/mime-types/index.js"(exports) {
     "use strict";
-    var db3 = require_mime_db();
+    var db4 = require_mime_db();
     var extname = __require("path").extname;
     var EXTRACT_TYPE_REGEXP = /^\s*([^;\s]*)(?:;|\s|$)/;
     var TEXT_TYPE_REGEXP = /^text\//i;
@@ -14506,7 +14506,7 @@ var require_mime_types = __commonJS({
         return false;
       }
       var match = EXTRACT_TYPE_REGEXP.exec(type);
-      var mime = match && db3[match[1].toLowerCase()];
+      var mime = match && db4[match[1].toLowerCase()];
       if (mime && mime.charset) {
         return mime.charset;
       }
@@ -14552,8 +14552,8 @@ var require_mime_types = __commonJS({
     }
     function populateMaps(extensions, types3) {
       var preference = ["nginx", "apache", void 0, "iana"];
-      Object.keys(db3).forEach(function forEachMimeType(type) {
-        var mime = db3[type];
+      Object.keys(db4).forEach(function forEachMimeType(type) {
+        var mime = db4[type];
         var exts = mime.extensions;
         if (!exts || !exts.length) {
           return;
@@ -14562,7 +14562,7 @@ var require_mime_types = __commonJS({
         for (var i = 0; i < exts.length; i++) {
           var extension2 = exts[i];
           if (types3[extension2]) {
-            var from = preference.indexOf(db3[types3[extension2]].source);
+            var from = preference.indexOf(db4[types3[extension2]].source);
             var to = preference.indexOf(mime.source);
             if (types3[extension2] !== "application/octet-stream" && (from > to || from === to && types3[extension2].substr(0, 12) === "application/")) {
               continue;
@@ -30912,7 +30912,7 @@ var require_utils4 = __commonJS({
     var nodeCrypto = __require("crypto");
     module.exports = {
       postgresMd5PasswordHash,
-      randomBytes,
+      randomBytes: randomBytes2,
       deriveKey,
       sha256,
       hashByName,
@@ -30922,7 +30922,7 @@ var require_utils4 = __commonJS({
     var webCrypto = nodeCrypto.webcrypto || globalThis.crypto;
     var subtleCrypto = webCrypto.subtle;
     var textEncoder = new TextEncoder();
-    function randomBytes(length) {
+    function randomBytes2(length) {
       return webCrypto.getRandomValues(Buffer.alloc(length));
     }
     async function md5(string4) {
@@ -39532,13 +39532,13 @@ function construct(client, config2 = {}) {
   }
   const driver = new NodePgDriver(client, dialect, { logger, cache: config2.cache });
   const session = driver.createSession(schema);
-  const db3 = new NodePgDatabase(dialect, session, schema);
-  db3.$client = client;
-  db3.$cache = config2.cache;
-  if (db3.$cache) {
-    db3.$cache["invalidate"] = config2.cache?.onMutate;
+  const db4 = new NodePgDatabase(dialect, session, schema);
+  db4.$client = client;
+  db4.$cache = config2.cache;
+  if (db4.$cache) {
+    db4.$cache["invalidate"] = config2.cache?.onMutate;
   }
-  return db3;
+  return db4;
 }
 function drizzle(...params) {
   if (typeof params[0] === "string") {
@@ -39633,6 +39633,14 @@ var init_schema2 = __esm({
       role: varchar("role", { length: 16 }).default("user").notNull(),
       /** bcrypt hash para el login propio (Vercel/Supabase). */
       passwordHash: varchar("passwordHash", { length: 200 }),
+      /** true = debe crear su propia contraseña antes de usar la app (primer acceso o restablecimiento). */
+      mustChangePassword: boolean4("mustChangePassword").default(false).notNull(),
+      /** false = acceso bloqueado (no puede iniciar sesión ni usar sesiones abiertas). */
+      active: boolean4("active").default(true).notNull(),
+      /** Se incrementa al cambiar/restablecer contraseña: invalida sesiones abiertas. */
+      sessionVersion: integer2("sessionVersion").default(0).notNull(),
+      /** Quién dio de alta al usuario (id de users). */
+      createdBy: integer2("createdBy"),
       createdAt: timestamp("createdAt").defaultNow().notNull(),
       updatedAt: timestamp("updatedAt").defaultNow().notNull(),
       lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull()
@@ -39878,20 +39886,25 @@ async function getDb() {
   return _db;
 }
 async function getUserByEmail(email3) {
-  const db3 = await getDb();
-  if (!db3) return void 0;
-  const rows = await db3.select().from(users).where(eq(users.email, email3.trim().toLowerCase())).limit(1);
+  const db4 = await getDb();
+  if (!db4) return void 0;
+  const rows = await db4.select().from(users).where(eq(users.email, email3.trim().toLowerCase())).limit(1);
   return rows[0];
 }
 async function touchUser(id) {
-  const db3 = await getDb();
-  if (!db3) return;
-  await db3.update(users).set({ lastSignedIn: /* @__PURE__ */ new Date() }).where(eq(users.id, id));
+  const db4 = await getDb();
+  if (!db4) return;
+  await db4.update(users).set({ lastSignedIn: /* @__PURE__ */ new Date() }).where(eq(users.id, id));
 }
-async function setUserPassword(id, passwordHash) {
-  const db3 = await getDb();
-  if (!db3) throw new Error("Database is not available");
-  await db3.update(users).set({ passwordHash }).where(eq(users.id, id));
+async function setUserPassword(id, passwordHash, opts) {
+  const db4 = await getDb();
+  if (!db4) throw new Error("Database is not available");
+  await db4.update(users).set({
+    passwordHash,
+    sessionVersion: sql`${users.sessionVersion} + 1`,
+    mustChangePassword: opts?.mustChange ?? false,
+    updatedAt: /* @__PURE__ */ new Date()
+  }).where(eq(users.id, id));
 }
 var _db;
 var init_db2 = __esm({
@@ -65370,6 +65383,10 @@ var NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
 
 // server/auth.ts
 init_db2();
+var ROLES = ["admin", "operador"];
+function isRole(v) {
+  return typeof v === "string" && ROLES.includes(v);
+}
 function secretKey() {
   const secret = process.env.JWT_SECRET;
   if (!secret || secret.length < 32) {
@@ -65393,7 +65410,7 @@ function burnTime(plain) {
   return dummyHash.then((h) => import_bcryptjs.default.compare(plain, h));
 }
 async function createSessionToken(user) {
-  return new SignJWT({ uid: user.id, email: user.email ?? "" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(Math.floor((Date.now() + ONE_YEAR_MS) / 1e3)).sign(secretKey());
+  return new SignJWT({ uid: user.id, email: user.email ?? "", pv: user.sessionVersion ?? 0 }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(Math.floor((Date.now() + ONE_YEAR_MS) / 1e3)).sign(secretKey());
 }
 var isProd = () => process.env.NODE_ENV === "production";
 function setSessionCookie(res, token) {
@@ -65425,20 +65442,22 @@ async function getSessionUser(req) {
   const token = readToken(req);
   if (!token) return null;
   let uid;
+  let pv = 0;
   try {
     const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
     uid = Number(payload.uid);
+    pv = Number(payload.pv ?? 0);
     if (!Number.isInteger(uid) || uid <= 0) return null;
   } catch {
     return null;
   }
-  const db3 = await (await Promise.resolve().then(() => (init_db2(), db_exports))).getDb();
-  if (!db3) return null;
+  const db4 = await (await Promise.resolve().then(() => (init_db2(), db_exports))).getDb();
+  if (!db4) return null;
   const { users: users2 } = await Promise.resolve().then(() => (init_schema2(), schema_exports));
   const { eq: eq2 } = await Promise.resolve().then(() => (init_drizzle_orm(), drizzle_orm_exports));
-  const rows = await db3.select().from(users2).where(eq2(users2.id, uid)).limit(1);
+  const rows = await db4.select().from(users2).where(eq2(users2.id, uid)).limit(1);
   const u = rows[0];
-  if (!u || u.role !== "admin") return null;
+  if (!u || !u.active || !isRole(u.role) || (u.sessionVersion ?? 0) !== pv) return null;
   return {
     id: u.id,
     openId: u.openId,
@@ -65447,7 +65466,8 @@ async function getSessionUser(req) {
     role: u.role,
     loginMethod: u.loginMethod,
     teamRole: u.teamRole,
-    lastSignedIn: u.lastSignedIn
+    lastSignedIn: u.lastSignedIn,
+    mustChangePassword: u.mustChangePassword
   };
 }
 var MAX_FAILS = 8;
@@ -65486,10 +65506,14 @@ var t = initTRPC.context().create({
 });
 var router = t.router;
 var publicProcedure = t.procedure;
+var PASSWORD_GATE_ALLOWED = /* @__PURE__ */ new Set(["auth.me", "auth.changePassword", "auth.logout"]);
 var requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  }
+  if (ctx.user.mustChangePassword && !PASSWORD_GATE_ALLOWED.has(opts.path)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Debes crear tu contrase\xF1a para continuar" });
   }
   return next({
     ctx: {
@@ -66795,6 +66819,117 @@ async function nextQuotePreview() {
   return Math.max(Number(s?.quoteNextNumber ?? 1), Number(mx[0]?.n ?? 0) + 1);
 }
 
+// server/users.ts
+init_drizzle_orm();
+import { randomBytes } from "node:crypto";
+init_schema2();
+init_db2();
+var PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{10,}$/;
+var PASSWORD_RULE_MSG = "La contrase\xF1a debe tener al menos 10 caracteres e incluir letras y n\xFAmeros";
+function validatePassword(pw) {
+  if (!PASSWORD_RULE.test(pw)) throw new TRPCError({ code: "BAD_REQUEST", message: PASSWORD_RULE_MSG });
+}
+async function db3() {
+  const d = await getDb();
+  if (!d) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Base de datos no disponible" });
+  return d;
+}
+var publicFields = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  role: users.role,
+  active: users.active,
+  mustChangePassword: users.mustChangePassword,
+  lastSignedIn: users.lastSignedIn,
+  createdAt: users.createdAt,
+  createdBy: users.createdBy
+};
+async function listUsers() {
+  const d = await db3();
+  return d.select(publicFields).from(users).orderBy(users.id);
+}
+async function createUser(input2, actor) {
+  validatePassword(input2.password);
+  const d = await db3();
+  const email3 = input2.email.trim().toLowerCase();
+  const exists2 = await d.select({ id: users.id }).from(users).where(eq(users.email, email3)).limit(1);
+  if (exists2.length) throw new TRPCError({ code: "CONFLICT", message: "Ya existe un usuario con ese correo" });
+  const [row] = await d.insert(users).values({
+    openId: `u_${randomBytes(12).toString("hex")}`,
+    name: input2.name.trim(),
+    email: email3,
+    loginMethod: "password",
+    role: input2.role,
+    passwordHash: await hashPassword(input2.password),
+    mustChangePassword: true,
+    // la persona crea su propia contraseña al primer acceso
+    active: true,
+    createdBy: actor.id
+  }).returning(publicFields);
+  return row;
+}
+async function getById(id) {
+  const d = await db3();
+  const rows = await d.select().from(users).where(eq(users.id, id)).limit(1);
+  const u = rows[0];
+  if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "Usuario no encontrado" });
+  return u;
+}
+async function activeAdmins(excludeId) {
+  const d = await db3();
+  const where = excludeId ? and(eq(users.role, "admin"), eq(users.active, true), ne(users.id, excludeId)) : and(eq(users.role, "admin"), eq(users.active, true));
+  const rows = await d.select({ n: sql`count(*)::int` }).from(users).where(where);
+  return rows[0]?.n ?? 0;
+}
+async function updateUser(input2, actor) {
+  const target = await getById(input2.id);
+  const d = await db3();
+  const patch = { updatedAt: /* @__PURE__ */ new Date() };
+  if (input2.name !== void 0) patch.name = input2.name.trim();
+  if (input2.role !== void 0 && input2.role !== target.role) {
+    if (target.id === actor.id) throw new TRPCError({ code: "BAD_REQUEST", message: "No puedes cambiar tu propio rol" });
+    if (target.role === "admin" && target.active && await activeAdmins(target.id) === 0)
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Debe quedar al menos un administrador activo" });
+    patch.role = input2.role;
+  }
+  if (input2.active !== void 0 && input2.active !== target.active) {
+    if (target.id === actor.id) throw new TRPCError({ code: "BAD_REQUEST", message: "No puedes bloquear tu propio acceso" });
+    if (!input2.active && target.role === "admin" && target.active && await activeAdmins(target.id) === 0)
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Debe quedar al menos un administrador activo" });
+    patch.active = input2.active;
+    patch.sessionVersion = sql`${users.sessionVersion} + 1`;
+  }
+  const [row] = await d.update(users).set(patch).where(eq(users.id, input2.id)).returning(publicFields);
+  return row;
+}
+async function resetUserPassword(input2, actor) {
+  validatePassword(input2.password);
+  const target = await getById(input2.id);
+  if (target.id === actor.id)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Para tu propio acceso usa \u201CCambiar mi contrase\xF1a\u201D" });
+  const d = await db3();
+  await d.update(users).set({
+    passwordHash: await hashPassword(input2.password),
+    mustChangePassword: true,
+    sessionVersion: sql`${users.sessionVersion} + 1`,
+    updatedAt: /* @__PURE__ */ new Date()
+  }).where(eq(users.id, input2.id));
+  return { success: true };
+}
+async function deleteUser(input2, actor) {
+  const target = await getById(input2.id);
+  if (target.id === actor.id) throw new TRPCError({ code: "BAD_REQUEST", message: "No puedes eliminarte a ti mismo" });
+  if (target.role === "admin" && target.active && await activeAdmins(target.id) === 0)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Debe quedar al menos un administrador activo" });
+  const d = await db3();
+  await d.delete(users).where(eq(users.id, input2.id));
+  return { success: true };
+}
+var userSchemas = {
+  role: external_exports.enum(ROLES)
+};
+
 // server/routers.ts
 var money = external_exports.string().regex(/^\d+(\.\d{1,2})?$/, "Precio inv\xE1lido");
 var quoteItemInput = external_exports.object({
@@ -66842,7 +66977,7 @@ var appRouter = router({
       }
       const user = await getUserByEmail(email3);
       const ok = user?.passwordHash ? await verifyPassword(input2.password, user.passwordHash) : await burnTime(input2.password).then(() => false);
-      if (!user || !ok || user.role !== "admin") {
+      if (!user || !ok || !user.active || !isRole(user.role)) {
         loginRateFail(`${clientIp(ctx.req)}|${email3}`);
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Correo o contrase\xF1a incorrectos" });
       }
@@ -66857,21 +66992,28 @@ var appRouter = router({
         role: user.role,
         loginMethod: user.loginMethod,
         teamRole: user.teamRole,
-        lastSignedIn: /* @__PURE__ */ new Date()
+        lastSignedIn: /* @__PURE__ */ new Date(),
+        mustChangePassword: user.mustChangePassword
       };
       return out;
     }),
     changePassword: protectedProcedure.input(
       external_exports.object({
         current: external_exports.string().min(1).max(200),
-        next: external_exports.string().min(8, "M\xEDnimo 8 caracteres").max(200)
+        next: external_exports.string().max(200)
       })
     ).mutation(async ({ input: input2, ctx }) => {
       const user = await getUserByEmail(ctx.user.email ?? "");
       if (!user?.passwordHash || !await verifyPassword(input2.current, user.passwordHash)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "La contrase\xF1a actual no es correcta" });
       }
-      await setUserPassword(user.id, await hashPassword(input2.next));
+      if (await verifyPassword(input2.next, user.passwordHash)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "La nueva contrase\xF1a debe ser distinta a la actual" });
+      }
+      validatePassword(input2.next);
+      await setUserPassword(user.id, await hashPassword(input2.next), { mustChange: false });
+      const fresh = await getUserByEmail(user.email ?? "");
+      if (fresh) setSessionCookie(ctx.res, await createSessionToken(fresh));
       return { success: true };
     }),
     logout: publicProcedure.mutation(({ ctx }) => {
@@ -66879,9 +67021,30 @@ var appRouter = router({
       return { success: true };
     })
   }),
+  users: router({
+    list: adminProcedure.query(() => listUsers()),
+    create: adminProcedure.input(
+      external_exports.object({
+        name: external_exports.string().trim().min(2, "Escribe el nombre").max(160),
+        email: external_exports.string().trim().email("Correo inv\xE1lido").max(320),
+        role: userSchemas.role,
+        password: external_exports.string().min(1).max(200)
+      })
+    ).mutation(({ input: input2, ctx }) => createUser(input2, ctx.user)),
+    update: adminProcedure.input(
+      external_exports.object({
+        id: external_exports.number().int(),
+        name: external_exports.string().trim().min(2).max(160).optional(),
+        role: userSchemas.role.optional(),
+        active: external_exports.boolean().optional()
+      })
+    ).mutation(({ input: input2, ctx }) => updateUser(input2, ctx.user)),
+    resetPassword: adminProcedure.input(external_exports.object({ id: external_exports.number().int(), password: external_exports.string().min(1).max(200) })).mutation(({ input: input2, ctx }) => resetUserPassword(input2, ctx.user)),
+    delete: adminProcedure.input(external_exports.object({ id: external_exports.number().int() })).mutation(({ input: input2, ctx }) => deleteUser(input2, ctx.user))
+  }),
   settings: router({
     get: protectedProcedure.query(() => getSettings()),
-    update: protectedProcedure.input(
+    update: adminProcedure.input(
       external_exports.object({
         companyName: external_exports.string().max(160).optional(),
         tagline: external_exports.string().max(200).optional(),

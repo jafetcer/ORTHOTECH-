@@ -15,7 +15,14 @@ export type SessionUser = {
   loginMethod: string | null;
   teamRole: string | null;
   lastSignedIn: Date | null;
+  mustChangePassword: boolean;
 };
+
+export const ROLES = ["admin", "operador"] as const;
+export type Role = (typeof ROLES)[number];
+export function isRole(v: unknown): v is Role {
+  return typeof v === "string" && (ROLES as readonly string[]).includes(v);
+}
 
 function secretKey(): Uint8Array {
   const secret = process.env.JWT_SECRET;
@@ -44,8 +51,12 @@ export function burnTime(plain: string): Promise<boolean> {
   return dummyHash.then(h => bcrypt.compare(plain, h));
 }
 
-export async function createSessionToken(user: { id: number; email: string | null }): Promise<string> {
-  return new SignJWT({ uid: user.id, email: user.email ?? "" })
+export async function createSessionToken(user: {
+  id: number;
+  email: string | null;
+  sessionVersion?: number;
+}): Promise<string> {
+  return new SignJWT({ uid: user.id, email: user.email ?? "", pv: user.sessionVersion ?? 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(Math.floor((Date.now() + ONE_YEAR_MS) / 1000))
@@ -88,9 +99,11 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   const token = readToken(req);
   if (!token) return null;
   let uid: number;
+  let pv = 0;
   try {
     const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
     uid = Number(payload.uid);
+    pv = Number(payload.pv ?? 0);
     if (!Number.isInteger(uid) || uid <= 0) return null;
   } catch {
     return null;
@@ -101,7 +114,8 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   const { eq } = await import("drizzle-orm");
   const rows = await db.select().from(users).where(eq(users.id, uid)).limit(1);
   const u = rows[0];
-  if (!u || u.role !== "admin") return null;
+  // Sesión válida solo si el usuario existe, está activo, tiene rol válido y la contraseña no cambió.
+  if (!u || !u.active || !isRole(u.role) || (u.sessionVersion ?? 0) !== pv) return null;
   return {
     id: u.id,
     openId: u.openId,
@@ -111,6 +125,7 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
     loginMethod: u.loginMethod,
     teamRole: u.teamRole,
     lastSignedIn: u.lastSignedIn,
+    mustChangePassword: u.mustChangePassword,
   };
 }
 

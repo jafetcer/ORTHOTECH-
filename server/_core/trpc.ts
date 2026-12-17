@@ -10,11 +10,18 @@ const t = initTRPC.context<TrpcContext>().create({
 export const router = t.router;
 export const publicProcedure = t.procedure;
 
+const PASSWORD_GATE_ALLOWED = new Set(["auth.me", "auth.changePassword", "auth.logout"]);
+
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;
 
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  }
+
+  // Mientras la persona no cree su propia contraseña (primer acceso / restablecida), solo puede consultarse y cambiarla.
+  if (ctx.user.mustChangePassword && !PASSWORD_GATE_ALLOWED.has(opts.path)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Debes crear tu contraseña para continuar" });
   }
 
   return next({

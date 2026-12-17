@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { users } from "../drizzle/schema";
@@ -50,8 +50,17 @@ export async function touchUser(id: number) {
   await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, id));
 }
 
-export async function setUserPassword(id: number, passwordHash: string) {
+/** Guarda la contraseña e invalida sesiones abiertas (sessionVersion + 1). */
+export async function setUserPassword(id: number, passwordHash: string, opts?: { mustChange?: boolean }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.update(users).set({ passwordHash }).where(eq(users.id, id));
+  await db
+    .update(users)
+    .set({
+      passwordHash,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+      mustChangePassword: opts?.mustChange ?? false,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, id));
 }

@@ -24,6 +24,14 @@ export const users = pgTable("users", {
   role: varchar("role", { length: 16 }).default("user").notNull(),
   /** bcrypt hash para el login propio (Vercel/Supabase). */
   passwordHash: varchar("passwordHash", { length: 200 }),
+  /** true = debe crear su propia contraseña antes de usar la app (primer acceso o restablecimiento). */
+  mustChangePassword: boolean("mustChangePassword").default(false).notNull(),
+  /** false = acceso bloqueado (no puede iniciar sesión ni usar sesiones abiertas). */
+  active: boolean("active").default(true).notNull(),
+  /** Se incrementa al cambiar/restablecer contraseña: invalida sesiones abiertas. */
+  sessionVersion: integer("sessionVersion").default(0).notNull(),
+  /** Quién dio de alta al usuario (id de users). */
+  createdBy: integer("createdBy"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
