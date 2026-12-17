@@ -2,11 +2,5 @@
   "framework": "vite",
   "installCommand": "pnpm install",
   "buildCommand": "vite build",
-  "outputDirectory": "dist/public",
-  "functions": {
-    "api/[...path].ts": {
-      "maxDuration": 30,
-      "memory": 1024
-    }
-  }
+  "outputDirectory": "dist/public"
 }
