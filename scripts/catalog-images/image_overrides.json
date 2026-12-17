@@ -1,0 +1,127 @@
+{
+ "_doc": "Fotos curadas (revisadas a ojo) para códigos que la regla automática no puede resolver: el PDF imprime una sola foto de referencia para un grupo de renglones (kit o variantes AL/CR), o el código del kit (ZWXR01, ZKKP01…) no tiene foto propia. page = página (1-index) del PDF; bbox = [x0, top, x1, bottom] en puntos PDF. Se aplican al final de images_map.py y pisan el resultado automático.",
+ "lists": {
+  "External System-2026": {
+   "ZKTP0101": {
+    "page": 21,
+    "bbox": [
+     174.5,
+     72.6,
+     196.4,
+     97.2
+    ],
+    "note": "Integrated pin-rod 08/3-4 (dibujo del grupo 0101/0102)"
+   },
+   "ZKTP0102": {
+    "page": 21,
+    "bbox": [
+     174.5,
+     72.6,
+     196.4,
+     97.2
+    ],
+    "note": "Integrated pin-rod 011/5-6"
+   },
+   "ZKTR0101": {
+    "page": 21,
+    "bbox": [
+     171.5,
+     97.6,
+     199.4,
+     122.2
+    ],
+    "note": "Integrated rod-rod 08/8"
+   },
+   "ZKTR0102": {
+    "page": 21,
+    "bbox": [
+     171.5,
+     97.6,
+     199.4,
+     122.2
+    ],
+    "note": "Integrated rod-rod 011/11"
+   },
+   "ZHHR01": {
+    "page": 23,
+    "bbox": [
+     168.4,
+     589.8,
+     202.6,
+     613.8
+    ],
+    "note": "Rod to ring"
+   },
+   "ZHHP01": {
+    "page": 23,
+    "bbox": [
+     158.9,
+     625.0,
+     212.2,
+     646.3
+    ],
+    "note": "Pin to ring"
+   },
+   "ZSSP02856": {
+    "page": 7,
+    "bbox": [
+     198.7,
+     397.8,
+     216.5,
+     409.9
+    ],
+    "note": "5-Hole Pin Clamp (Hoffmann)"
+   },
+   "HOTL17": {
+    "page": 14,
+    "bbox": [
+     289.1,
+     72.1,
+     354.2,
+     89.3
+    ],
+    "note": "Quick Coupling Rod (Ilizarov)"
+   },
+   "ZKK001": {
+    "page": 21,
+    "bbox": [
+     163.4,
+     542.8,
+     207.4,
+     629.8
+    ],
+    "note": "Fijador externo semianillo (kit, sin renglón en el JSON del proveedor)"
+   },
+   "ZKK002": {
+    "page": 21,
+    "bbox": [
+     154.9,
+     657.0,
+     216.0,
+     743.6
+    ],
+    "note": "Fijador externo condilar (kit)"
+   },
+   "ZKK003": {
+    "page": 22,
+    "bbox": [
+     152.6,
+     75.5,
+     218.3,
+     161.5
+    ],
+    "note": "Fijador externo tibial (kit)"
+   },
+   "ZJY003": {
+    "page": 23,
+    "bbox": [
+     171.6,
+     82.6,
+     199.3,
+     150.1
+    ],
+    "note": "Fijador externo tibial (kit)"
+   }
+  }
+ }
+}

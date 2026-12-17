@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"Panel"},{"path":"/catalogo","title":"Catálogo"},{"path":"/pedido","title":"Pedido en curso"},{"path":"/pedidos","title":"Historial de pedidos"},{"path":"/pedidos/:id","title":"Detalle de pedido"},{"path":"/inventario","title":"Inventario"},{"path":"/configuracion","title":"Configuración"}]}
