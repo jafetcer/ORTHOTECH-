@@ -120,3 +120,7 @@ playwright-report/
 .vercel/
 
 # API precompilada por el build de Vercel
+
+# PDFs de prueba generados localmente
+Cotizacion-*.pdf
+Estado-de-cuenta-*.pdf
