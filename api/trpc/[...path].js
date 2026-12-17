@@ -39747,6 +39747,8 @@ var init_schema2 = __esm({
       quoteCurrency: varchar("quoteCurrency", { length: 8 }).default("MXN").notNull(),
       /** % de pago inicial que se pide antes de entregar (50). */
       quoteDepositPct: numeric("quoteDepositPct", { precision: 5, scale: 2 }).default("50").notNull(),
+      /** Tipo de cambio USD → MXN para prellenar precios de cotización (editable en Configuración). */
+      quoteUsdMxnRate: numeric("quoteUsdMxnRate", { precision: 8, scale: 4 }).default("19.9").notNull(),
       quoteValidityDays: integer2("quoteValidityDays").default(15).notNull(),
       quoteTerms: text("quoteTerms"),
       /** Siguiente número de cotización / cliente (se consumen y avanzan solos). */
@@ -66898,6 +66900,7 @@ var appRouter = router({
         quoteTaxPct: money.optional(),
         quoteCurrency: external_exports.enum(["MXN", "USD"]).optional(),
         quoteDepositPct: money.optional(),
+        quoteUsdMxnRate: money.optional(),
         quoteValidityDays: external_exports.number().int().min(1).max(365).optional(),
         quoteTerms: external_exports.string().max(4e3).nullable().optional(),
         quoteNextNumber: external_exports.number().int().min(1).max(1e7).optional(),
@@ -66913,6 +66916,8 @@ var appRouter = router({
         throw new Error("El IVA debe estar entre 0 y 100 %");
       if (patch.quoteDepositPct !== void 0 && (Number(patch.quoteDepositPct) < 0 || Number(patch.quoteDepositPct) > 100))
         throw new Error("El % de pago inicial debe estar entre 0 y 100");
+      if (patch.quoteUsdMxnRate !== void 0 && (Number(patch.quoteUsdMxnRate) < 1 || Number(patch.quoteUsdMxnRate) > 100))
+        throw new Error("El tipo de cambio USD \u2192 MXN debe estar entre 1 y 100");
       if (patch.quoteEmail !== void 0 && patch.quoteEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(patch.quoteEmail)))
         throw new Error("El correo de cotizaci\xF3n no es v\xE1lido");
       return updateSettings(patch);

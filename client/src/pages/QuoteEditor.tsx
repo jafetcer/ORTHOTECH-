@@ -69,6 +69,7 @@ export default function QuoteEditor({ params }: { params?: { id?: string } }) {
     if (!s || editing || ready) return;
     setCurrency(s.quoteCurrency || "MXN");
     setTaxPct(String(n(s.quoteTaxPct)));
+    setFx(String(n(s.quoteUsdMxnRate) || 19.9));
     setDepositPct(String(n(s.quoteDepositPct)));
     setTerms(s.quoteTerms || "");
     setValidUntil(addDaysDmy(todayDmy(), Number(s.quoteValidityDays) || 15));
@@ -139,7 +140,8 @@ export default function QuoteEditor({ params }: { params?: { id?: string } }) {
   const pq = useDebounced(prodQ, 250);
   const products = trpc.catalog.list.useQuery({ q: pq, pageSize: 10 }, { enabled: pq.trim().length > 0 });
   const [showResults, setShowResults] = useState(false);
-  const factor = Math.max(0.01, n(fx) || 1);
+  // Precio de lista del catálogo está en USD: en MXN se convierte con el tipo de cambio; en USD pasa tal cual.
+  const factor = currency === "USD" ? 1 : Math.max(1, n(fx) || 1);
 
   const addProduct = (p: { id: number; code: string; nameEs: string; nameEn: string; system: string; size: string; unit: string; imageKey: string; priceList: string; description?: string | null }) => {
     const price = Math.round(n(p.priceList) * factor * 100) / 100;
@@ -312,7 +314,7 @@ export default function QuoteEditor({ params }: { params?: { id?: string } }) {
                             <span className="font-medium text-navy">{p.nameEs}{p.size ? ` · ${p.size}` : ""}</span>
                             <span className="ml-2 text-[11.5px] text-muted-foreground">{p.system}</span>
                           </span>
-                          <span className="num shrink-0 text-[12px] text-muted-foreground">Lista: US${n(p.priceList).toFixed(2)}</span>
+                          <span className="num shrink-0 text-[12px] text-muted-foreground">Lista: US${n(p.priceList).toFixed(2)}{currency !== "USD" ? ` ≈ $${(n(p.priceList) * factor).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN` : ""}</span>
                         </button>
                       </li>
                     ))}
@@ -371,7 +373,7 @@ export default function QuoteEditor({ params }: { params?: { id?: string } }) {
                   </tbody>
                 </table>
                 <p className="mt-2 text-[11.5px] text-muted-foreground">
-                  El precio se prellena con la lista del catálogo (USD). Ajústalo a tu lista de venta si aplica. Con el factor de conversión puedes rellenar líneas nuevas con USD → MXN.
+                  El precio de lista del catálogo está en USD. {currency === "MXN" ? `En cotizaciones MXN se convierte a pesos con el tipo de cambio ${factor.toFixed(2)} (editable abajo o en Configuración).` : "En cotizaciones USD se usa tal cual."} Ajusta el precio unitario si tu lista de venta difiere.
                 </p>
               </div>
             ) : (
@@ -407,9 +409,9 @@ export default function QuoteEditor({ params }: { params?: { id?: string } }) {
                 <div><Label className="text-[11.5px]">Requi / requisición</Label><Input value={requisition} onChange={e => setRequisition(e.target.value)} className="mt-1 h-9 bg-white" placeholder="Opcional" /></div>
               </div>
               <div>
-                <Label className="text-[11.5px]">Factor USD → MXN para prellenar precios</Label>
-                <Input inputMode="decimal" value={fx} onChange={e => setFx(e.target.value.replace(/[^0-9.]/g, ""))} className="num mt-1 h-9 bg-white" />
-                <p className="mt-1 text-[11px] text-muted-foreground">Ej. 18.5. Aplica solo a productos que agregues después. 1 = precio de lista tal cual.</p>
+                <Label className="text-[11.5px]">Tipo de cambio USD → MXN para prellenar precios</Label>
+                <Input inputMode="decimal" value={currency === "USD" ? "1" : fx} disabled={currency === "USD"} onChange={e => setFx(e.target.value.replace(/[^0-9.]/g, ""))} className="num mt-1 h-9 bg-white" />
+                <p className="mt-1 text-[11px] text-muted-foreground">{currency === "USD" ? "En cotizaciones USD el precio de lista se usa tal cual." : "Precio en pesos = lista USD × tipo de cambio. Aplica solo a productos que agregues después; el valor por defecto viene de Configuración."}</p>
               </div>
             </div>
           </section>

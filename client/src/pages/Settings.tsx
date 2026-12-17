@@ -26,6 +26,7 @@ type Form = {
   quoteCurrency: "MXN" | "USD";
   quoteTaxPct: string;
   quoteDepositPct: string;
+  quoteUsdMxnRate: string;
   quoteValidityDays: string;
   quoteNextNumber: string;
   clientNextNumber: string;
@@ -81,6 +82,7 @@ export default function Settings() {
         quoteCurrency: q.data.quoteCurrency as "MXN" | "USD",
         quoteTaxPct: String(Number(q.data.quoteTaxPct)),
         quoteDepositPct: String(Number(q.data.quoteDepositPct)),
+        quoteUsdMxnRate: String(Number(q.data.quoteUsdMxnRate)),
         quoteValidityDays: String(q.data.quoteValidityDays),
         quoteNextNumber: String(q.data.quoteNextNumber),
         clientNextNumber: String(q.data.clientNextNumber),
@@ -122,6 +124,7 @@ export default function Settings() {
               save.mutate({
                 ...form,
                 discountPct: form.discountPct || "0",
+                quoteUsdMxnRate: String(Math.min(100, Math.max(1, Number(form.quoteUsdMxnRate) || 19.9))),
                 quoteValidityDays: Math.max(1, Math.round(Number(form.quoteValidityDays) || 15)),
                 quoteNextNumber: Math.max(1, Math.round(Number(form.quoteNextNumber) || 1)),
                 clientNextNumber: Math.max(1, Math.round(Number(form.clientNextNumber) || 1)),
@@ -290,6 +293,11 @@ export default function Settings() {
           <div>
             <Label htmlFor="st-quoteTaxPct" className="eyebrow mb-1.5 block">IVA por defecto (%)</Label>
             <Input id="st-quoteTaxPct" value={form.quoteTaxPct} onChange={e => set("quoteTaxPct")(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" className="num w-32" />
+          </div>
+          <div>
+            <Label htmlFor="st-quoteUsdMxnRate" className="eyebrow mb-1.5 block">Tipo de cambio USD → MXN</Label>
+            <Input id="st-quoteUsdMxnRate" value={form.quoteUsdMxnRate} onChange={e => set("quoteUsdMxnRate")(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" className="num w-32" />
+            <p className="mt-1 text-[11px] text-muted-foreground">Convierte el precio de lista (USD) a MXN al agregar productos a una cotización.</p>
           </div>
           <div>
             <Label htmlFor="st-quoteDepositPct" className="eyebrow mb-1.5 block">Pago inicial por defecto (%)</Label>

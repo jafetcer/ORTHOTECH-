@@ -139,6 +139,7 @@ export const appRouter = router({
           quoteTaxPct: money.optional(),
           quoteCurrency: z.enum(["MXN", "USD"]).optional(),
           quoteDepositPct: money.optional(),
+          quoteUsdMxnRate: money.optional(),
           quoteValidityDays: z.number().int().min(1).max(365).optional(),
           quoteTerms: z.string().max(4000).nullable().optional(),
           quoteNextNumber: z.number().int().min(1).max(10_000_000).optional(),
@@ -155,6 +156,8 @@ export const appRouter = router({
           throw new Error("El IVA debe estar entre 0 y 100 %");
         if (patch.quoteDepositPct !== undefined && (Number(patch.quoteDepositPct) < 0 || Number(patch.quoteDepositPct) > 100))
           throw new Error("El % de pago inicial debe estar entre 0 y 100");
+        if (patch.quoteUsdMxnRate !== undefined && (Number(patch.quoteUsdMxnRate) < 1 || Number(patch.quoteUsdMxnRate) > 100))
+          throw new Error("El tipo de cambio USD → MXN debe estar entre 1 y 100");
         if (patch.quoteEmail !== undefined && patch.quoteEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(patch.quoteEmail)))
           throw new Error("El correo de cotización no es válido");
         return svc.updateSettings(patch);

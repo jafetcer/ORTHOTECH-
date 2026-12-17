@@ -157,6 +157,8 @@ export const settings = pgTable("settings", {
   quoteCurrency: varchar("quoteCurrency", { length: 8 }).default("MXN").notNull(),
   /** % de pago inicial que se pide antes de entregar (50). */
   quoteDepositPct: numeric("quoteDepositPct", { precision: 5, scale: 2 }).default("50").notNull(),
+  /** Tipo de cambio USD → MXN para prellenar precios de cotización (editable en Configuración). */
+  quoteUsdMxnRate: numeric("quoteUsdMxnRate", { precision: 8, scale: 4 }).default("19.9").notNull(),
   quoteValidityDays: integer("quoteValidityDays").default(15).notNull(),
   quoteTerms: text("quoteTerms"),
   /** Siguiente número de cotización / cliente (se consumen y avanzan solos). */
